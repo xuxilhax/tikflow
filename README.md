@@ -14,7 +14,8 @@ verify), and see who is LIVE in Nepal — all from real public TikTok numbers.
 | TikFlow Score + suggestions | Works — calculated only from the real fetched numbers, labelled as an estimate |
 | Check one video | Works — reads the video's own public page (TikTokApi `Video.info` page method) |
 | Compare two creators | Works — two live profile reads |
-| Nepal LIVE daily board | Works — top 10 from toktokdata.live public daily board, plus board totals from its own page data |
+| Nepal LIVE daily board | Works — top 10 from TikTools (tik.tools) when `TIKTOOLS_API_KEY` is set, otherwise top 10 from toktokdata.live public daily board, plus board totals from its own page data |
+| Live check for one creator | Works when `TIKTOOLS_API_KEY` is set — `GET /api/live-check?username=@name` says if they are live now; without the key it honestly says the key is needed |
 | Follow board + Verify | Works — board from the Nepal LIVE list; Verify re-reads your real follower count and shows the change since you joined |
 | Saved accounts | Works — saved on your device (localStorage) in V1 |
 
@@ -36,7 +37,9 @@ UI says "Couldn't fetch right now, try again" — never invented numbers.
 2. Put this folder in a GitHub repo (or upload it), e.g. `tikflow`.
 3. In Vercel, click **Add New → Project**, pick the repo, click **Deploy**.
    No build settings to change — Vercel detects Next.js.
-   No environment variables are needed for V1.
+   No environment variables are required for V1, but set the optional
+   `TIKTOOLS_API_KEY` (see Environment variables below) if you want the
+   Nepal LIVE board and the live check to use the TikTools API.
 4. Vercel gives you a link like `https://tikflow.vercel.app`. That is your
    live site. Share it.
 
@@ -74,6 +77,17 @@ None are required for V1. See `.env.example` for the optional ones:
   a free Supabase project, run `supabase/schema.sql` in its SQL Editor, and
   set these three in Vercel → Project → Settings → Environment Variables.
   Without them V1 still works, using localStorage.
+- `TIKTOOLS_API_KEY` — optional, server-only. Set it in Vercel → Project →
+  Settings → Environment Variables, never in code or git. With it set, the
+  Nepal LIVE board (`/api/nepal-live`) reads the TikTools daily leaderboard
+  for Nepal first and falls back to the toktokdata.live board if the call
+  fails, and `/api/live-check` can say if one creator is live now. The key
+  connected on 2026-11-29 is Sandbox tier: 20 requests a minute, 5,000 a
+  day, and the evaluation ends 2026-12-05 — after that it stops working
+  until a paid plan is added at tik.tools/pricing. Profile lookups need
+  the Pro plan, so they are not used — profile checks keep reading the
+  public tiktok.com page. Without this key V1 still works, using the
+  toktokdata.live board for LIVE.
 - `TIKFLOW_API_KEY` — optional shared secret. Leave empty for V1.
 - `CACHE_TTL_PROFILE`, `CACHE_TTL_VIDEO`, `CACHE_TTL_LIVE` — optional,
   seconds. Defaults are in `lib/tiktok.ts`.
@@ -87,6 +101,7 @@ in chat. There is no TikTok API key in this project.
 - `GET /api/video?url=https://www.tiktok.com/@name/video/123…`
 - `GET /api/compare?a=@tiktok&b=@khaby.lame`
 - `GET /api/nepal-live`
+- `GET /api/live-check?username=@name`
 - `GET /api/follow-board` and `POST /api/follow-board` `{ username }`
 - `GET /api/verify?username=@name&before=123`
 
@@ -97,10 +112,16 @@ in chat. There is no TikTok API key in this project.
   `statsV2` — the precise counts).
 - Video: the video's own public page, same method as davidteather
   TikTok-Api `Video.info()`. No signed `/api/*` calls.
-- Nepal LIVE: `https://toktokdata.live/rankings/np/daily`, top 10 cards
-  plus the board totals from the page's own FAQ data (99 creators,
+- Nepal LIVE: with `TIKTOOLS_API_KEY` set, `GET https://api.tik.tools/webcast/leaderboard?region=NP`
+  with the key in the `x-api-key` header — top 10 unmasked entries, board
+  total and live count from the response, masked entries skipped. Without
+  the key, or if that call fails, `https://toktokdata.live/rankings/np/daily`,
+  top 10 cards plus the board totals from the page's own FAQ data (99 creators,
   LIVE count, period end). Source and observed time are returned with
   every response.
+- Live check: with `TIKTOOLS_API_KEY` set, `GET https://api.tik.tools/webcast/live_status?unique_id=<username>`
+  with the key in the `x-api-key` header. Note the query param must be
+  `unique_id` — `uniqueId` returns HTTP 400 "Missing unique_id".
 
 ## Files
 

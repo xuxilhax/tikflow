@@ -3,6 +3,10 @@
 // no signed /api/* endpoints (they return empty without a Playwright session),
 // no Euler Stream (its saved key was 401 invalid), no CAPTCHA bypass.
 // When TikTok blocks a fetch we return an honest error, never invented numbers.
+// TikTools (tik.tools) is used only for LIVE data, and only server-side:
+// its key is read from process.env.TIKTOOLS_API_KEY, never hardcoded.
+// On its Sandbox tier the leaderboard and live-status endpoints work, but
+// user_profile needs Pro, so profile checks keep using the page scrape below.
 
 export const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
@@ -236,6 +240,93 @@ export function scoreProfile(p: Profile): {
 
 export function parsePoints(s: string): number {
   return Number(s.replace(/,/g, '')) || 0;
+}
+
+// ---- TikTools (tik.tools) — LIVE data only, server-side only. ----
+// The key is read only from process.env.TIKTOOLS_API_KEY. It is never
+// hardcoded, never logged, and never sent to the browser.
+
+type TikToolsLeaderboardEntry = {
+  rank?: unknown;
+  unique_id?: unknown;
+  nickname?: unknown;
+  score?: unknown;
+  is_live?: unknown;
+  _masked?: unknown;
+};
+
+async function tiktoolsFetch(path: string): Promise<Record<string, unknown>> {
+  const key = process.env.TIKTOOLS_API_KEY;
+  if (!key) throw new Error('tiktools_key_missing');
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), 12000);
+  try {
+    const res = await fetch(`https://api.tik.tools${path}`, {
+      signal: c.signal,
+      headers: { 'x-api-key': key, Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error(`tiktools_http_${res.status}`);
+    return (await res.json()) as Record<string, unknown>;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+export async function fetchNepalLiveTikTools(): Promise<{
+  daily: LiveCreator[];
+  totalCreators: number;
+  liveNow: number;
+  observedAt: string;
+  source: string;
+  sourceUrl: string;
+}> {
+  const data = await tiktoolsFetch('/webcast/leaderboard?region=NP');
+  if (data.status_code !== 0 || !Array.isArray(data.entries)) throw new Error('tiktools_bad_response');
+  const entries = data.entries as TikToolsLeaderboardEntry[];
+  const daily: LiveCreator[] = [];
+  for (const e of entries) {
+    if (e._masked) continue;
+    const username = String(e.unique_id || '');
+    if (!username) continue;
+    daily.push({
+      rank: num(e.rank) || daily.length + 1,
+      name: String(e.nickname || username),
+      username,
+      points: num(e.score),
+      pointsText: String(e.score ?? 0),
+      live: e.is_live === true,
+    });
+    if (daily.length >= 10) break;
+  }
+  if (!daily.length) throw new Error('tiktools_no_entries');
+  return {
+    daily,
+    totalCreators: num(data.count) || daily.length,
+    liveNow: entries.filter((e) => e.is_live === true).length,
+    observedAt: new Date().toISOString(),
+    source: 'tik.tools — TikTok LIVE daily leaderboard, Nepal',
+    sourceUrl: 'https://tik.tools',
+  };
+}
+
+export async function fetchLiveStatusTikTools(usernameRaw: string): Promise<{
+  username: string;
+  is_live: boolean | null;
+  live_status: string;
+  room_id: string | null;
+}> {
+  const username = usernameRaw.replace(/^@/, '').trim();
+  if (!/^[A-Za-z0-9._]{2,24}$/.test(username)) throw new Error('invalid_username');
+  // The query param MUST be unique_id — uniqueId returns HTTP 400 "Missing unique_id".
+  const data = await tiktoolsFetch(`/webcast/live_status?unique_id=${encodeURIComponent(username)}`);
+  if (data.status_code !== 0) throw new Error('tiktools_bad_response');
+  const d = (data.data || {}) as Record<string, unknown>;
+  return {
+    username: String(d.unique_id || username),
+    is_live: typeof d.is_live === 'boolean' ? (d.is_live as boolean) : null,
+    live_status: String(d.live_status || 'unknown'),
+    room_id: d.room_id ? String(d.room_id) : null,
+  };
 }
 
 export async function fetchNepalLive(): Promise<{

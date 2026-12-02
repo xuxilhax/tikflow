@@ -77,6 +77,44 @@ export default function Home() {
   const [verify, setVerify] = useState<any>(null);
   const [verifyLoading, setVerifyLoading] = useState(false);
 
+  // Viral Radar — the hero feature: one tap, one detailed report.
+  const [radarInput, setRadarInput] = useState('');
+  const [radar, setRadar] = useState<any>(null);
+  const [radarLoading, setRadarLoading] = useState(false);
+  const [radarError, setRadarError] = useState('');
+  const [copied, setCopied] = useState('');
+
+  async function runRadar(raw?: string) {
+    const input = (raw ?? radarInput).trim();
+    if (!input) return;
+    setRadarInput(input);
+    setRadarLoading(true); setRadarError(''); setRadar(null); setCopied('');
+    try {
+      const isVideo = /tiktok\.com\//.test(input);
+      const qs = isVideo
+        ? `url=${encodeURIComponent(input)}`
+        : `username=${encodeURIComponent(clean(input))}`;
+      const data = await getJSON(`/api/radar?${qs}`);
+      setRadar(data);
+      const entry = { username: data.profile.username, followers: data.profile.followers, score: data.score, at: data.profile.fetchedAt };
+      const prev = history.filter((h: any) => h.username !== data.profile.username);
+      setHistory([entry, ...prev].slice(0, 20));
+    } catch {
+      setRadarError('Report aayena. Naam/link check garnus, feri try garnus. Kunai number banaiyeko chhaina.');
+    } finally {
+      setRadarLoading(false);
+    }
+  }
+
+  async function copyText(label: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(label);
+    } catch {
+      setCopied('');
+    }
+  }
+
   async function analyse(u?: string) {
     const name = clean(u || user);
     if (!name) return;
@@ -187,9 +225,129 @@ export default function Home() {
         {tab === 'home' && (
           <div className="fadein">
             <div className="hero">
-              <h1>Check your TikTok.<br />Grow your TikTok.</h1>
-              <p>Free. No sign-up. No password. Only real public TikTok numbers.</p>
-              <div className="chips"><span className="chip">Real TikTok numbers</span><span className="chip">No password, ever</span><span className="chip">Free</span></div>
+              <h1>🔥 Viral Radar Nepal</h1>
+              <p>1 tap garnus. Full report paunus.<br />Tap once. Get your full TikTok report.</p>
+              <div className="chips"><span className="chip">Real numbers only</span><span className="chip">No password</span><span className="chip">Free</span><span className="chip">🇳🇵 Nepal</span></div>
+            </div>
+            <div className="card radar-card">
+              <h2>Tap garnus — Report paunus</h2>
+              <p>Afno TikTok @ lekhnus, wa video link paste garnus. Score, Nepal LIVE rank, best post time, copy caption — sabai eutai report ma.</p>
+              <input type="text" placeholder="@yourname  wa  video link" value={radarInput} onChange={(e) => setRadarInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && runRadar()} />
+              <button className="btn radar-btn" onClick={() => runRadar()} disabled={radarLoading}>{radarLoading ? 'Report bandai chha…' : '🔥 Report paunus — Free'}</button>
+              <p className="small">Type nagari tap garnus — Nepal top creators:</p>
+              <div className="chips">
+                <button className="chip tap" onClick={() => runRadar('sajinatamang.1')}>🇳🇵 #1 @sajinatamang.1</button>
+                <button className="chip tap" onClick={() => runRadar('ravichandthakuri42')}>@ravichandthakuri42</button>
+                <button className="chip tap" onClick={() => runRadar('tiktok')}>@tiktok</button>
+                <button className="chip tap" onClick={() => runRadar('https://www.tiktok.com/@davidteathercodes/video/7106686413101468970')}>▶ Video example</button>
+              </div>
+              {radarLoading && <Loading label="TikTok, Nepal LIVE, Instagram, YouTube — sabai check hudai chha…" />}
+              {radarError && <div className="err">{radarError}</div>}
+              {radar && (
+                <div className="fadein">
+                  <div className="row">
+                    <div className="avatar">{radar.profile.avatar ? <img src={radar.profile.avatar} alt="" referrerPolicy="no-referrer" /> : radar.profile.username[0].toUpperCase()}</div>
+                    <div><b style={{ fontSize: 22 }}>@{radar.profile.username}</b>{radar.profile.verified ? ' ✓' : ''}{radar.profile.isLiveNow ? ' 🔴 LIVE' : ''}<br /><span className="small">{radar.profile.nickname} — {radar.profile.bio}</span><br /><span className="small">{radar.insights.level} · {radar.insights.levelNp} · Account age {fmt(radar.profile.accountAgeDays)} days{radar.profile.isSeller ? ' · 🛍 TikTok Shop seller' : ''}{radar.profile.privateAccount ? ' · Private' : ''}</span></div>
+                  </div>
+                  <div className="stats">
+                    <div className="stat"><b>{fmt(radar.profile.followers)}</b><span>Followers</span></div>
+                    <div className="stat"><b>{fmt(radar.profile.following)}</b><span>Following</span></div>
+                    <div className="stat"><b>{fmt(radar.profile.likes)}</b><span>Likes</span></div>
+                    <div className="stat"><b>{fmt(radar.profile.videos)}</b><span>Videos</span></div>
+                  </div>
+                  <div className="stats">
+                    <div className="stat"><b>{fmt(radar.insights.avgLikes)}</b><span>Avg likes/video</span></div>
+                    <div className="stat"><b>{radar.insights.engagementPct}%</b><span>Engagement</span></div>
+                    <div className="stat"><b>{radar.insights.videosPerMonth}</b><span>Videos/month</span></div>
+                    <div className="stat"><b>{fmt(radar.profile.diggCount)}</b><span>Videos liked</span></div>
+                  </div>
+                  <div className="score">
+                    <div className="ring">{radar.score}</div>
+                    <div><b style={{ fontSize: 22 }}>Viral Score {radar.score} / 100 — Grade {radar.grade}</b><br /><span className="small">Real numbers bata estimate. Official TikTok score hoina.</span></div>
+                  </div>
+                  {radar.breakdown.map((b: any) => (
+                    <div key={b.label}><div style={{ display: 'flex', justifyContent: 'space-between' }}><span>{b.label}</span><span>{b.points} / {b.max}</span></div><div className="bar"><div style={{ width: `${(b.points / b.max) * 100}%` }} /></div><div className="small">{b.why}</div></div>
+                  ))}
+                  <p><b>30 din estimate:</b> karib {fmt(radar.estimate30d.followers)} followers. <span className="small">{radar.estimate30d.basis}</span></p>
+                  <h3>Ke garnus — fix list</h3>
+                  <ul>{radar.suggestions.map((s: string, i: number) => <li key={i}>{s}</li>)}</ul>
+
+                  {radar.video && radar.videoAnalysis && (
+                    <div>
+                      <h3>🎬 Video deep-check</h3>
+                      {radar.video.cover && <img className="cover" src={radar.video.cover} alt="" referrerPolicy="no-referrer" />}
+                      <p><b>@{radar.video.author}</b> — {radar.video.caption}</p>
+                      <div className="stats">
+                        <div className="stat"><b>{fmt(radar.video.plays)}</b><span>Views</span></div>
+                        <div className="stat"><b>{fmt(radar.video.likes)}</b><span>Likes</span></div>
+                        <div className="stat"><b>{fmt(radar.video.comments)}</b><span>Comments</span></div>
+                        <div className="stat"><b>{fmt(radar.video.shares)}</b><span>Shares</span></div>
+                        <div className="stat"><b>{fmt(radar.video.saves)}</b><span>Saves</span></div>
+                        <div className="stat"><b>{fmt(radar.video.reposts)}</b><span>Reposts</span></div>
+                      </div>
+                      <div className="score">
+                        <div className="ring">{radar.videoAnalysis.viralScore}</div>
+                        <div><b style={{ fontSize: 20 }}>{radar.videoAnalysis.viralLabel}</b><br /><span className="small">Engagement {radar.videoAnalysis.engagementPct}% · Like {radar.videoAnalysis.likePct}% · Save {radar.videoAnalysis.savePct}% · Share {radar.videoAnalysis.sharePct}% · {fmt(radar.videoAnalysis.viewsPerDay)} views/day · {radar.videoAnalysis.ageDays} days old</span></div>
+                      </div>
+                      <p className="small">🎵 {radar.video.sound}{radar.video.musicAuthor ? ` — ${radar.video.musicAuthor}` : ''} · {radar.video.durationSec}s · {radar.video.width}×{radar.video.height} {radar.video.ratio}{radar.video.locationCreated ? ` · 📍 ${radar.video.locationCreated}` : ''}{radar.video.categories?.length ? ` · ${radar.video.categories.join(', ')}` : ''}{radar.video.isAigc ? ' · AI content' : ''}{radar.video.isAd ? ' · Ad' : ''} · Duet {radar.video.duetEnabled ? 'open' : 'closed'} · Stitch {radar.video.stitchEnabled ? 'open' : 'closed'}</p>
+                      <ul>{radar.videoAnalysis.fixes.map((s: string, i: number) => <li key={i}>{s}</li>)}</ul>
+                      <p className="small">{radar.videoAnalysis.basis}</p>
+                    </div>
+                  )}
+                  {radar.videoStatus && !radar.videoStatus.ok && radar.videoStatus.error !== 'no_video_link' && <div className="err">Video check bhayena ({radar.videoStatus.error}). Profile report mathi chha.</div>}
+
+                  <h3>🇳🇵 Nepal LIVE — aaja</h3>
+                  {radar.nepal?.ok ? (
+                    <div>
+                      <p>{radar.nepal.rank ? <>Tapai <b>#{radar.nepal.rank}</b> Nepal LIVE board ma — {fmt(radar.nepal.points)} points{radar.nepal.live ? ' · 🔴 LIVE now' : ''}</> : <>Yo creator aaja ko visible Nepal top board ma chhaina ({fmt(radar.nepal.boardTotal)} creators board ma, {radar.nepal.boardLiveNow} LIVE now).</>}</p>
+                      {radar.nepal.top.slice(0, 5).map((c: any) => (
+                        <div className="row" key={c.username}><div className="avatar">{c.rank}</div><div style={{ flex: 1 }}><b>{c.name}</b><br /><span className="small">@{c.username} · {c.pointsText} points</span></div>{c.live && <b style={{ color: '#fe2c55' }}>🔴 LIVE</b>}<button className="btn small secondary" onClick={() => runRadar(c.username)}>Report</button></div>
+                      ))}
+                      <p className="small">Source: {radar.nepal.source}</p>
+                    </div>
+                  ) : <p className="small">Nepal board ahile aayena. Feri try garnus.</p>}
+
+                  <h3>📸 Instagram — same @ name</h3>
+                  {radar.instagram?.ok ? (
+                    <div>
+                      <div className="row"><div className="avatar">{radar.instagram.profilePic ? <img src={radar.instagram.profilePic} alt="" referrerPolicy="no-referrer" /> : 'IG'}</div><div><b>@{radar.instagram.username}</b>{radar.instagram.verified ? ' ✓' : ''}<br /><span className="small">{radar.instagram.fullName} — {radar.instagram.bio}</span></div></div>
+                      <div className="stats"><div className="stat"><b>{fmt(radar.instagram.followers)}</b><span>IG Followers</span></div><div className="stat"><b>{fmt(radar.instagram.following)}</b><span>IG Following</span></div></div>
+                      <a className="btn small secondary" href={radar.instagram.url} target="_blank" rel="noreferrer">Instagram hernus ↗</a>
+                      <p className="small">Same @ name matra — eutai manchhe ho bhanne guarantee chhaina. Source: {radar.instagram.source}</p>
+                    </div>
+                  ) : <p className="small">Yo @ name ko public Instagram profile bhettiyena wa block bhayo.</p>}
+
+                  <h3>▶ YouTube — Nepal viral songs ahile</h3>
+                  {radar.youtube?.ok ? (
+                    <div>
+                      {radar.youtube.videos.map((v: any) => (
+                        <div className="row" key={v.videoId}><div style={{ flex: 1 }}><a href={v.url} target="_blank" rel="noreferrer"><b>{v.title}</b></a><br /><span className="small">{v.channel} · {v.viewsText} · {v.publishedText} · {v.durationText}</span></div></div>
+                      ))}
+                      <p className="small">Source: {radar.youtube.source} · “{radar.youtube.query}”</p>
+                    </div>
+                  ) : <p className="small">YouTube ahile aayena. Feri try garnus.</p>}
+
+                  <h3>🕐 Post garnus — best time (Nepal)</h3>
+                  <div className="ok"><b>{radar.postPlan.nextText}</b><br /><span className="small">Ahile: {radar.postPlan.nowText}</span></div>
+                  <div className="chips">{radar.postPlan.windows.map((w: any) => <span className="chip" key={w.label}>{w.startHour}:00–{w.endHour}:00 · {w.labelNp}</span>)}</div>
+
+                  <h3>✍ Copy garnus — caption + hashtags</h3>
+                  <div className="copybox">{radar.pack.caption}</div>
+                  <button className="btn small" onClick={() => copyText('caption', radar.pack.caption)}>{copied === 'caption' ? 'Copied ✓' : 'Caption copy garnus'}</button>
+                  <button className="btn small secondary" onClick={() => copyText('tags', radar.pack.hashtags)}>{copied === 'tags' ? 'Copied ✓' : 'Hashtags copy garnus'}</button>
+                  <p className="small">{radar.pack.note}</p>
+                  <h3>🎣 Hook ideas — first 2 seconds</h3>
+                  <ul>{radar.pack.hooks.map((h: string, i: number) => <li key={i}>{h}</li>)}</ul>
+
+                  <h3>📣 Share garnus — sathilai challenge</h3>
+                  <button className="btn small" onClick={() => copyText('share', radar.shareText)}>{copied === 'share' ? 'Copied ✓' : 'Score copy garnus'}</button>
+                  <a className="btn small secondary" href={`https://wa.me/?text=${encodeURIComponent(radar.shareText)}`} target="_blank" rel="noreferrer">WhatsApp share</a>
+                  <button className="btn small secondary" onClick={() => { setAName(radar.profile.username); setTab('compare'); }}>Sathilai challenge — Compare</button>
+                  <button className="btn small secondary" onClick={() => { if (!saved.find((s: any) => s.username === radar.profile.username)) setSaved([...saved, { username: radar.profile.username, followers: radar.profile.followers, score: radar.score, at: radar.profile.fetchedAt }]); }}>Save garnus</button>
+                  <a className="btn ghost" style={{ textAlign: 'center', textDecoration: 'none', display: 'block', marginTop: 8 }} href={`https://www.tiktok.com/@${radar.profile.username}`} target="_blank" rel="noreferrer">Follow on TikTok ↗</a>
+                  <p className="small">Checked {new Date(radar.fetchedAt).toLocaleString()} · Sources: {radar.sources.join(' · ')}</p>
+                </div>
+              )}
             </div>
             <div className="card">
               <h2>Step 1 — Check your TikTok</h2>

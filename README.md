@@ -1,8 +1,26 @@
-# TikFlow V1 — Vercel-ready
+# TikFlow — Vercel-ready
 
 Free, no sign-up, no password. Check any TikTok account, check one video,
 compare two creators, follow creators to get followed back (with a real
 verify), and see who is LIVE in Nepal — all from real public TikTok numbers.
+
+## 🔥 Viral Radar Nepal — the hero feature
+
+One tap on Home (type a TikTok @, paste a video link, or tap a Nepal
+top-creator chip) returns one detailed report for Nepali creators:
+profile detail (account age, shop seller, LIVE now, avg likes,
+engagement), TikFlow Score with breakdown, video deep-check (rates,
+views/day, viral chance estimate + fixes), Nepal LIVE rank today,
+Instagram same-@ profile, YouTube Nepal viral songs, best post time
+in Nepal time with a live countdown, copy-ready caption + hashtags,
+hook ideas in Roman Nepali + English, and a share/challenge card.
+Full plan: `docs/VIRAL-RADAR-PLAN.md`.
+
+Extraction specs for TikTok, Instagram and YouTube are ported from
+[api-anything](https://github.com/goodnight000/api-anything) (MIT
+license) — its tier-1 public-page reads, verified live 2026-12-02.
+Every source is isolated and labelled; a blocked source shows its
+own error and never invents data.
 
 **TikFlow is not affiliated with TikTok or ByteDance.**
 
@@ -97,6 +115,7 @@ in chat. There is no TikTok API key in this project.
 
 ## API routes (server-side, cached, rate-limited, 12s timeouts)
 
+- `GET /api/radar?username=@tiktok` or `GET /api/radar?url=<video link>` — Viral Radar full report
 - `GET /api/profile?username=@tiktok`
 - `GET /api/video?url=https://www.tiktok.com/@name/video/123…`
 - `GET /api/compare?a=@tiktok&b=@khaby.lame`

@@ -21,6 +21,18 @@ export type Profile = {
   following: number;
   likes: number;
   videos: number;
+  // Viral Radar detail fields (api-anything tiktok.getProfile spec, MIT):
+  userId: string;
+  privateAccount: boolean;
+  accountCreatedAt: string;
+  accountAgeDays: number;
+  language: string;
+  isSeller: boolean;
+  liveRoomId: string;
+  isLiveNow: boolean;
+  diggCount: number;
+  friendCount: number;
+  bioLink: string;
   fetchedAt: string;
   source: string;
 };
@@ -39,6 +51,28 @@ export type VideoInfo = {
   comments: number;
   shares: number;
   saves: number;
+  // Viral Radar detail fields (api-anything tiktok.getVideo spec, MIT):
+  authorName: string;
+  authorFollowers: number;
+  authorFollowing: number;
+  authorLikes: number;
+  authorVideos: number;
+  musicId: string;
+  musicAuthor: string;
+  cover: string;
+  width: number;
+  height: number;
+  ratio: string;
+  reposts: number;
+  locationCreated: string;
+  categories: string[];
+  textLanguage: string;
+  isAigc: boolean;
+  isAd: boolean;
+  duetEnabled: boolean;
+  stitchEnabled: boolean;
+  suggestedWords: string[];
+  channelTags: string[];
   fetchedAt: string;
   source: string;
 };
@@ -55,7 +89,7 @@ export type LiveCreator = {
 const cache = new Map<string, { at: number; value: unknown }>();
 export function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>): Promise<T> {
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < ttlMs) return hit.value as Promise<T>;
+  if (hit && Date.now() - hit.at < ttlMs) return Promise.resolve(hit.value as T);
   return fn().then((v) => {
     cache.set(key, { at: Date.now(), value: v });
     return v;
@@ -143,6 +177,9 @@ export async function fetchProfile(usernameRaw: string): Promise<Profile> {
   const user = (info?.user || info) as Record<string, unknown>;
   const stats = ((info?.statsV2 || info?.stats || {}) as Record<string, unknown>);
   if (!user || typeof user.uniqueId !== 'string') throw new Error('not_found');
+  const createdMs = num(user.createTime) * 1000;
+  const bioLinkObj = (user.bioLink || {}) as Record<string, unknown>;
+  const roomId = String(user.roomId || '');
   return {
     username: String(user.uniqueId),
     nickname: String(user.nickname || user.uniqueId),
@@ -153,8 +190,19 @@ export async function fetchProfile(usernameRaw: string): Promise<Profile> {
     following: num(stats.followingCount),
     likes: num(stats.heartCount ?? stats.heart),
     videos: num(stats.videoCount),
+    userId: String(user.id || ''),
+    privateAccount: user.privateAccount === true,
+    accountCreatedAt: createdMs ? new Date(createdMs).toISOString() : '',
+    accountAgeDays: createdMs ? Math.max(0, Math.floor((Date.now() - createdMs) / 86400000)) : 0,
+    language: String(user.language || ''),
+    isSeller: user.ttSeller === true,
+    liveRoomId: roomId,
+    isLiveNow: roomId !== '' && roomId !== '0',
+    diggCount: num(stats.diggCount),
+    friendCount: num(stats.friendCount),
+    bioLink: String(bioLinkObj.link || ''),
     fetchedAt: new Date().toISOString(),
-    source: 'tiktok.com public profile page',
+    source: 'tiktok.com public profile page (statsV2 exact counts)',
   };
 }
 
@@ -178,6 +226,19 @@ export async function fetchVideo(urlRaw: string): Promise<VideoInfo> {
   for (const t of textExtra) if (t.hashtagName) hashtags.push(String(t.hashtagName));
   const challenges = (struct.challenges as Array<Record<string, unknown>>) || [];
   for (const c of challenges) if (c.title && !hashtags.includes(String(c.title))) hashtags.push(String(c.title));
+  const authorStats = ((struct.authorStatsV2 || struct.authorStats || {}) as Record<string, unknown>);
+  const videoObj = ((struct.video as Record<string, unknown>) || {});
+  const categories = Array.isArray(struct.diversificationLabels)
+    ? (struct.diversificationLabels as unknown[]).map(String)
+    : [];
+  const suggestedWords = Array.isArray(struct.suggestedWords)
+    ? (struct.suggestedWords as unknown[]).map(String).slice(0, 8)
+    : [];
+  const channelTags = Array.isArray(struct.channelTags)
+    ? (struct.channelTags as unknown[]).map((t) =>
+        typeof t === 'string' ? t : String(((t as Record<string, unknown>) || {}).name || ''),
+      ).filter(Boolean)
+    : [];
   return {
     id,
     url,
@@ -185,15 +246,36 @@ export async function fetchVideo(urlRaw: string): Promise<VideoInfo> {
     caption: String(struct.desc || ''),
     hashtags,
     sound: String(music.title || 'original sound'),
-    durationSec: num(((struct.video as Record<string, unknown>) || {}).duration),
+    durationSec: num(videoObj.duration),
     postedAt: struct.createTime ? new Date(num(struct.createTime) * 1000).toISOString() : '',
     plays: num(stats.playCount),
     likes: num(stats.diggCount),
     comments: num(stats.commentCount),
     shares: num(stats.shareCount),
     saves: num(stats.collectCount),
+    authorName: String(author.nickname || author.uniqueId || ''),
+    authorFollowers: num(authorStats.followerCount),
+    authorFollowing: num(authorStats.followingCount),
+    authorLikes: num(authorStats.heartCount ?? authorStats.heart),
+    authorVideos: num(authorStats.videoCount),
+    musicId: String(music.id || ''),
+    musicAuthor: String(music.authorName || ''),
+    cover: String(videoObj.cover || videoObj.originCover || ''),
+    width: num(videoObj.width),
+    height: num(videoObj.height),
+    ratio: String(videoObj.ratio || ''),
+    reposts: num(stats.repostCount),
+    locationCreated: String(struct.locationCreated || ''),
+    categories,
+    textLanguage: String(struct.textLanguage || ''),
+    isAigc: struct.IsAigc === true,
+    isAd: struct.isAd === true,
+    duetEnabled: struct.duetEnabled === true,
+    stitchEnabled: struct.stitchEnabled === true,
+    suggestedWords,
+    channelTags,
     fetchedAt: new Date().toISOString(),
-    source: 'tiktok.com public video page (TikTokApi Video.info method, page-based)',
+    source: 'tiktok.com public video page (statsV2 exact counts)',
   };
 }
 
@@ -380,5 +462,76 @@ export async function fetchNepalLive(): Promise<{
     observedAt: new Date().toISOString(),
     source: 'toktokdata.live — TikTok LIVE daily ranking in Nepal, observed from TikTok’s own board, updated every 15 minutes',
     sourceUrl: 'https://toktokdata.live/rankings/np/daily',
+  };
+}
+
+// Viral Radar: where does one creator sit on today's Nepal LIVE board?
+// Returns null rank when the creator is not on the visible board —
+// Sandbox masks rows after the top 10, so absence is reported honestly.
+export async function fetchNepalRank(usernameRaw: string): Promise<{
+  username: string;
+  rank: number | null;
+  points: number | null;
+  live: boolean | null;
+  boardTotal: number;
+  boardLiveNow: number;
+  top: LiveCreator[];
+  source: string;
+  observedAt: string;
+}> {
+  const username = usernameRaw.replace(/^@/, '').trim().toLowerCase();
+  if (process.env.TIKTOOLS_API_KEY) {
+    try {
+      const data = await tiktoolsFetch('/webcast/leaderboard?region=NP');
+      if (data.status_code === 0 && Array.isArray(data.entries)) {
+        const entries = data.entries as TikToolsLeaderboardEntry[];
+        const top: LiveCreator[] = [];
+        let mine: TikToolsLeaderboardEntry | null = null;
+        for (const e of entries) {
+          if (e._masked) continue;
+          const u = String(e.unique_id || '');
+          if (!u) continue;
+          if (top.length < 10) {
+            top.push({
+              rank: num(e.rank) || top.length + 1,
+              name: String(e.nickname || u),
+              username: u,
+              points: num(e.score),
+              pointsText: String(e.score ?? 0),
+              live: e.is_live === true,
+            });
+          }
+          if (u.toLowerCase() === username) mine = e;
+        }
+        if (top.length) {
+          return {
+            username,
+            rank: mine ? num(mine.rank) || null : null,
+            points: mine ? num(mine.score) : null,
+            live: mine ? mine.is_live === true : null,
+            boardTotal: num(data.count) || entries.length,
+            boardLiveNow: entries.filter((e) => e.is_live === true).length,
+            top,
+            source: 'tik.tools — TikTok LIVE daily leaderboard, Nepal',
+            observedAt: new Date().toISOString(),
+          };
+        }
+      }
+    } catch {
+      // fall through to the public board below
+    }
+  }
+  const board = await fetchNepalLive();
+  const mine = board.daily.find((c) => c.username.toLowerCase() === username) || null;
+  return {
+    username,
+    rank: mine ? mine.rank : null,
+    points: mine ? mine.points : null,
+    live: mine ? mine.live : null,
+    boardTotal: board.totalCreators,
+    boardLiveNow: board.liveNow,
+    top: board.daily,
+    source: board.source,
+    observedAt: board.observedAt,
   };
 }

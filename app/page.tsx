@@ -212,6 +212,14 @@ export default function Home() {
 
   useEffect(() => { if (tab === 'live' && !live) loadLive(); if (tab === 'follow' && !board) loadBoard(); }, [tab]); // eslint-disable-line
 
+  // Home tap-chips use today's real Nepal board, so ranks never go stale.
+  useEffect(() => {
+    fetch('/api/nepal-live')
+      .then((r) => r.json())
+      .then((d) => { if (d.available !== false && d.daily?.length) setLive(d); })
+      .catch(() => {});
+  }, []);
+
   const prevCheck = report ? history.filter((h: any) => h.username === report.profile.username)[1] : null;
   const measured = report && prevCheck ? report.profile.followers - prevCheck.followers : null;
 
@@ -234,11 +242,15 @@ export default function Home() {
               <p>Afno TikTok @ lekhnus, wa video link paste garnus. Score, Nepal LIVE rank, best post time, copy caption — sabai eutai report ma.</p>
               <input type="text" placeholder="@yourname  wa  video link" value={radarInput} onChange={(e) => setRadarInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && runRadar()} />
               <button className="btn radar-btn" onClick={() => runRadar()} disabled={radarLoading}>{radarLoading ? 'Report bandai chha…' : '🔥 Report paunus — Free'}</button>
-              <p className="small">Type nagari tap garnus — Nepal top creators:</p>
+              <p className="small">Type nagari tap garnus — Nepal top creators{live?.daily?.length ? ` (aaja ko board, ${live.liveNow} LIVE now)` : ''}:</p>
               <div className="chips">
-                <button className="chip tap" onClick={() => runRadar('sajinatamang.1')}>🇳🇵 #1 @sajinatamang.1</button>
-                <button className="chip tap" onClick={() => runRadar('ravichandthakuri42')}>@ravichandthakuri42</button>
-                <button className="chip tap" onClick={() => runRadar('tiktok')}>@tiktok</button>
+                {live?.daily?.length ? live.daily.slice(0, 3).map((c: any) => (
+                  <button key={c.username} className="chip tap" onClick={() => runRadar(c.username)}>🇳🇵 #{c.rank} @{c.username}{c.live ? ' 🔴 LIVE' : ''}</button>
+                )) : (<>
+                  <button className="chip tap" onClick={() => runRadar('sajinatamang.1')}>🇳🇵 @sajinatamang.1</button>
+                  <button className="chip tap" onClick={() => runRadar('ravichandthakuri42')}>🇳🇵 @ravichandthakuri42</button>
+                </>)}
+                <button className="chip tap" onClick={() => runRadar('tiktok')}>@tiktok — big example</button>
                 <button className="chip tap" onClick={() => runRadar('https://www.tiktok.com/@davidteathercodes/video/7106686413101468970')}>▶ Video example</button>
               </div>
               {radarLoading && <Loading label="TikTok, Nepal LIVE, Instagram, YouTube — sabai check hudai chha…" />}
